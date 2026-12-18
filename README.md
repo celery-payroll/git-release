@@ -27,3 +27,10 @@ and run
 ``` bash
 git-release
 ```
+
+### Release tags
+Only tags of the form `vX.Y.Z` or `vX.Y.Z.W` count as releases. git-release takes
+the one on the newest commit as the current release and offers the next one,
+e.g. `v1.0.8` after `v1.0.7`. Other tags, such as `contract/v0.2.0`, are ignored.
+A repository without a release tag starts from `v0.0.0`, so the first release
+offered is `v0.0.1`.
