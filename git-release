@@ -16,8 +16,30 @@ blnDone = False
 sourceBranch = 'develop'
 targetBranch = 'master'
 
+RELEASE_TAG_PATTERN = re.compile(r"^(v\d{1,4}\.\d{1,4}\.)(\d{1,4})(\.\d{1,4})?$")
+
+def getCurrentRelease(tags):
+    """
+    Returns the name of the newest release tag, or v0.0.0 if there is none.
+    Only vX.Y.Z and vX.Y.Z.W tags count; newest means latest commit date.
+
+    :param tags: The tag references of the repository.
+    :returns: The current release, e.g. "v1.0.7".
+    """
+    releaseTags = [t for t in tags if RELEASE_TAG_PATTERN.match(t.name)]
+    if not releaseTags:
+        return "v0.0.0"
+    return sorted(releaseTags, key=lambda t: t.commit.committed_datetime)[-1].name
+
 def getNextRelease(strRelease):
-    x = re.findall(r"^(v\d{1,4}\.\d{1,4}\.)(\d{1,4})(\.\d{1,4})?$", strRelease)
+    """
+    Returns the release after strRelease by raising its third number.
+    A fourth number is dropped: v1.2.3.4 becomes v1.2.4.
+
+    :param strRelease: A release tag matching RELEASE_TAG_PATTERN.
+    :returns: The next release, e.g. "v1.0.8".
+    """
+    x = RELEASE_TAG_PATTERN.findall(strRelease)
     next = str(int(x[0][1]) + 1)
     return x[0][0] + next
 
@@ -112,11 +134,7 @@ def main():
         print(sourceBranch + ' branch has uncommitted files')
         exit(0)
 
-    tags = sorted(repo.tags, key=lambda t: t.commit.committed_datetime)
-
-    strLatestTag = "v0.0.0"
-    if len(tags) > 0:
-        strLatestTag = str(tags[-1])
+    strLatestTag = getCurrentRelease(repo.tags)
 
     print("Current release: " + strLatestTag)
 
