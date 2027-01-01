@@ -43,6 +43,58 @@ def getNextRelease(strRelease):
     next = str(int(x[0][1]) + 1)
     return x[0][0] + next
 
+def fetchOrigin(repo):
+    """
+    Fetches branches and tags from origin, so that the checks read its current state.
+    Prints the git error and exits with code 1 when the fetch fails.
+
+    :param repo: The repository to fetch in.
+    """
+    try:
+        repo.git.fetch('origin', tags=True)
+    except git.GitCommandError as error:
+        print('git fetch origin failed, release stopped.')
+        print(error.stderr.strip())
+        sys.exit(1)
+
+def getBranchStatus(repo, branchName):
+    """
+    Counts the commits that a local branch is behind and ahead of its origin branch.
+    Reads the remote-tracking branch as it is, so fetch first.
+
+    :param repo: The repository that holds the branch.
+    :param branchName: The branch name, e.g. "develop".
+    :returns: A (behind, ahead) tuple, or None when the branch is missing locally or on origin.
+    """
+    strLocal = 'refs/heads/' + branchName
+    strRemote = 'refs/remotes/origin/' + branchName
+    try:
+        repo.git.rev_parse(strLocal, strRemote, quiet=True)
+    except git.GitCommandError:
+        return None
+    strCounts = repo.git.rev_list(strLocal + '...' + strRemote, left_right=True, count=True)
+    ahead, behind = strCounts.split()
+    return int(behind), int(ahead)
+
+def getOutOfDateMessage(repo, branchName):
+    """
+    Describes how a local branch is out of date with its origin branch.
+    A branch that is only ahead of origin counts as up to date.
+
+    :param repo: The repository that holds the branch.
+    :param branchName: The branch name, e.g. "develop".
+    :returns: The message, or None when the branch is up to date or not on origin.
+    """
+    status = getBranchStatus(repo, branchName)
+    if status is None or status[0] == 0:
+        return None
+    behind, ahead = status
+    strOrigin = 'origin/' + branchName
+    if ahead:
+        return "%s has diverged from %s (%d behind, %d ahead)." % (branchName, strOrigin, behind, ahead)
+    strCommits = 'commit' if behind == 1 else 'commits'
+    return "%s is %d %s behind %s." % (branchName, behind, strCommits, strOrigin)
+
 def animate(var):
     global blnDone
     global sourceBranch
@@ -133,6 +185,15 @@ def main():
     if repo.is_dirty():
         print(sourceBranch + ' branch has uncommitted files')
         exit(0)
+
+    fetchOrigin(repo)
+
+    arrMessages = [getOutOfDateMessage(repo, b) for b in (sourceBranch, targetBranch)]
+    arrMessages = [m for m in arrMessages if m]
+    if arrMessages:
+        for strMessage in arrMessages:
+            print(strMessage + ' Pull first, then run git-release again.')
+        sys.exit(1)
 
     strLatestTag = getCurrentRelease(repo.tags)
 
